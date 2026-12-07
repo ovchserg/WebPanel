@@ -6,17 +6,25 @@
 
 Требуется Ubuntu 24.04 LTS или 26.04 LTS на `amd64` с `systemd` и доступ `sudo`. Для панели на домене нужны прямой публичный DNS и доступные порты TCP 80 и 443. Для панели по IPv4 нужен TCP 8888. Для размещаемых сайтов откройте TCP 80 и 443, для SFTP — порт SSH. Установщик подключает подписанные репозитории Surý и Oracle для выбранной версии Ubuntu и устанавливает Nginx, Apache, PHP-FPM 7.4 и 8.5, MySQL 8.4, OpenSSH, cron и Certbot. [Пакеты Surý](https://packages.sury.org/php/README.txt) · [Репозиторий MySQL](https://dev.mysql.com/downloads/repo/apt/)
 
-Скопируйте исходники на чистый VPS, перейдите в каталог проекта и укажите IPv4 сервера, доступный вашему браузеру, и адрес для Let’s Encrypt. Почта пригодится при выпуске сертификатов для сайтов.
+Подключитесь к чистому VPS по SSH и скачайте исходники из GitHub.
 
 ```bash
-sudo bash install.sh 203.0.113.10 admin@example.org
+sudo apt-get update && sudo apt-get install -y git
+git clone --branch main https://github.com/ovchserg/WebPanel.git "$HOME/webpanel-src"
+cd "$HOME/webpanel-src"
 ```
+
+Выполните из этого каталога команду установки для IPv4 или домена. Укажите свой адрес панели и почту для Let’s Encrypt. Почта пригодится при выпуске сертификатов для сайтов.
 
 Установщик выведет HTTPS-адрес и пароль администратора. Сохраните пароль в менеджере паролей. После исправления ошибки прерванную установку можно запустить повторно с тем же адресом и в том же режиме.
 
 ### Доступ по IPv4 без домена
 
-Панель откроется по адресу `https://203.0.113.10:8888/`. Замените IP в команде и адресе на свой. Можно явно указать третий аргумент `--ip`. Режим IP использует самоподписанный сертификат на год. Для доверенного подключения скопируйте публичный сертификат `/etc/webpanel/ip-tls/<IPv4>/cert.pem` через SSH и добавьте его в хранилище доверия клиента. Порты 80 и 443 могут понадобиться размещаемым сайтам.
+```bash
+sudo bash install.sh 203.0.113.10 admin@example.org --ip
+```
+
+Панель откроется по адресу `https://203.0.113.10:8888/`. Замените IP в команде и адресе на свой. Режим IP использует самоподписанный сертификат на год. Для доверенного подключения скопируйте публичный сертификат `/etc/webpanel/ip-tls/<IPv4>/cert.pem` через SSH и добавьте его в хранилище доверия клиента. Порты 80 и 443 могут понадобиться размещаемым сайтам.
 
 Чтобы добавить доступ по IP к уже установленной панели с доменом, сначала обновите бинарник Webpanel, затем выполните из каталога новых исходников.
 
@@ -44,6 +52,25 @@ sudo bash install.sh panel.example.org admin@example.org --domain
 sudo /usr/local/sbin/webpanel password
 sudo systemctl restart webpanel.service
 ```
+
+## Обновление из GitHub
+
+На действующем VPS обновляйте бинарник Webpanel по SSH. Перед обновлением сделайте снимок VPS или резервную копию. Для сборки нужен Go 1.22 или новее. Если панель устанавливали из архива, один раз выполните команды скачивания исходников из раздела «Установка». Параметры и данные действующей панели находятся вне каталога исходников.
+
+```bash
+cd "$HOME/webpanel-src" &&
+git pull --ff-only origin main &&
+CGO_ENABLED=0 go build -buildvcs=false -trimpath -o ./webpanel . &&
+sudo cp -p /usr/local/sbin/webpanel /usr/local/sbin/webpanel.prev &&
+sudo install -m 0755 ./webpanel /usr/local/sbin/webpanel.new &&
+sudo mv -fT /usr/local/sbin/webpanel.new /usr/local/sbin/webpanel &&
+sudo systemctl restart webpanel-worker.service webpanel.service &&
+systemctl is-active webpanel-worker.service webpanel.service
+```
+
+Обе службы должны вывести `active`. Проверьте вход в панель через браузер. Если службы не запустились, посмотрите журнал командой `sudo journalctl -u webpanel-worker.service -u webpanel.service -n 100 --no-pager`. Предыдущий бинарник сохранён в `/usr/local/sbin/webpanel.prev`.
+
+Если версия требует обновить настройки служб или перенести данные, следуйте указаниям к этой версии. Используйте `install.sh` для первоначальной установки.
 
 ## Первый сайт
 
