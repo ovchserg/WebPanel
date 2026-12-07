@@ -1,0 +1,49 @@
+<section class="inventory database-inventory" aria-labelledby="databases">
+  <div class="page-head">
+    <div>
+      <h1 id="databases">Базы данных</h1>
+      {{if not .Error}}<p class="muted">{{if .DatabaseQuery}}Найдено {{len .Databases}} из {{.DatabaseCount}}{{else}}Всего {{.DatabaseCount}}{{end}} · MySQL</p>{{end}}
+    </div>
+    {{if .PHPMyAdmin}}<a class="button" href="/phpmyadmin/" target="_blank" rel="noopener">Открыть phpMyAdmin</a>{{end}}
+  </div>
+  <div class="inventory-panel">
+    <form class="search" action="/databases" method="get" role="search" aria-label="Поиск баз данных">
+      <label>Поиск по базе, сайту или пользователю<input type="search" name="q" value="{{.DatabaseQuery}}" placeholder="site_db" maxlength="128"></label>
+      <button type="submit">Найти</button>
+      {{if .DatabaseQuery}}<a href="/databases">Сбросить поиск</a>{{end}}
+    </form>
+    {{if .Databases}}
+    <table class="sites-table">
+      <thead>
+        <tr><th scope="col">Имя базы</th><th scope="col">Сайт</th><th scope="col">Пользователь MySQL</th><th scope="col">Кодировка</th><th scope="col">Размер базы</th><th scope="col">SQL-дамп</th></tr>
+      </thead>
+      <tbody>
+        {{range .Databases}}
+        <tr>
+          <th scope="row"><code>{{.Name}}</code></th>
+          <td data-label="Сайт">{{if .SiteID}}<a href="/?site={{.SiteID}}&amp;section=database">{{.Site}}</a>{{else if .Site}}{{.Site}} <small>(архив)</small>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td data-label="Пользователь">{{if .User}}<code>{{.User}}</code>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td data-label="Кодировка"><code>{{.Charset}}</code></td>
+          <td data-label="Размер базы">{{.SizeLabel}}</td>
+          <td data-label="SQL-дамп">
+            {{if not .DumpAt.IsZero}}<div class="muted"><time datetime="{{.DumpAt.Format `2006-01-02T15:04:05Z07:00`}}">{{.DumpLabel}}</time></div>{{end}}
+            <div class="row-links">
+              <form action="/action" method="post">
+                <input type="hidden" name="csrf" value="{{$.Token}}">
+                <input type="hidden" name="db-name" value="{{.Name}}">
+                {{if $.DatabaseQuery}}<input type="hidden" name="q" value="{{$.DatabaseQuery}}">{{end}}
+                <button name="op" value="database-dump" aria-label="Создать дамп базы {{.Name}}"{{if $.Busy}} disabled{{end}}>Создать дамп</button>
+              </form>
+              {{if not .DumpAt.IsZero}}<a href="/database-dump?db={{.Name}}" aria-label="Скачать дамп базы {{.Name}}">Скачать .sql.gz</a>{{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else if not .Error}}
+      {{if .DatabaseQuery}}<p class="empty">По этому запросу базы не найдены.</p>{{else}}<p class="empty">Пользовательских баз MySQL пока нет. Создайте базу в карточке сайта.</p>{{end}}
+    {{end}}
+  </div>
+  {{if .Databases}}<p class="muted">Размер базы приблизительный. Для каждой базы хранится последний успешно созданный дамп.</p>{{end}}
+</section>

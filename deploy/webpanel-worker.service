@@ -1,0 +1,16 @@
+[Unit]
+Description=Webpanel system operations
+Wants=network-online.target mysql.service apache2.service php7.4-fpm.service php8.5-fpm.service cron.service
+After=network-online.target mysql.service apache2.service nginx.service php7.4-fpm.service php8.5-fpm.service cron.service
+
+[Service]
+ExecStart=/usr/local/sbin/webpanel worker
+User=root
+Group=webpanel
+UMask=0022
+RuntimeDirectory=webpanel
+RuntimeDirectoryMode=0750
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

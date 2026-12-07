@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Файлы сайта · Webpanel</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/panel.css">
+</head>
+<body>
+<a class="skip" href="#content">К содержимому</a>
+<div class="workspace">
+<aside class="workspace-nav">
+  {{template "panel-brand" .}}
+  <nav aria-label="Разделы панели">
+    <a href="/#monitor"><svg class="nav-icon" aria-hidden="true"><use href="#icon-monitor"></use></svg>Сервер и службы</a>
+    <a href="/#sites"><svg class="nav-icon" aria-hidden="true"><use href="#icon-sites"></use></svg>Сайты</a>
+    <a href="/databases"><svg class="nav-icon" aria-hidden="true"><use href="#icon-databases"></use></svg>Базы данных</a>
+    {{template "panel-tools" .PHPMyAdmin}}
+    <a href="{{.URL}}" aria-current="page"><svg class="nav-icon" aria-hidden="true"><use href="#icon-files"></use></svg>Файлы сайта</a>
+  </nav>
+  <div class="panel-session"><span class="mono panel-address">{{.PanelAddress}}</span>{{template "panel-logout" .Token}}</div>
+</aside>
+<div class="workspace-body">
+<main class="shell" id="content">
+  <nav class="breadcrumb" aria-label="Путь"><a href="/#sites">Сайты</a><a href="/?site={{.Site}}">{{.Domain}}</a><span aria-current="page">Файлы</span></nav>
+  <div class="page-head">
+    <h1>Файлы сайта</h1>
+  </div>
+  {{if .Error}}<p class="message error" role="alert">{{.Error}}</p>{{end}}
+  <section class="surface file-browser" aria-labelledby="location">
+    <div class="file-toolbar">
+      <div class="file-location">
+        <h2 id="location"><code>/www{{if .Location}}/{{.Location}}{{end}}</code></h2>
+        {{if .Location}}<a href="{{.Parent}}">На уровень выше</a>{{end}}
+      </div>
+      <div class="fields">
+        <form class="stack" action="{{.URL}}&amp;op=mkdir" method="post">
+          <input type="hidden" name="csrf" value="{{.Token}}">
+          <label>Имя новой папки<input name="name" maxlength="255" required></label>
+          <button type="submit">Создать папку</button>
+        </form>
+        <form class="stack" action="{{.URL}}&amp;op=upload" method="post" enctype="multipart/form-data">
+          <input type="hidden" name="csrf" value="{{.Token}}">
+          <label>Файл до 8 МиБ<input name="file" type="file" required></label>
+          <button type="submit">Загрузить файл</button>
+        </form>
+      </div>
+    </div>
+    <div class="task">
+      {{if .Entries}}
+      <ul class="file-list">
+        {{range .Entries}}
+        <li><a href="{{.Link}}"{{if not .Directory}} download{{end}}>{{.Name}}</a><small>{{if .Directory}}Папка{{else}}Файл · скачать{{end}}</small></li>
+        {{end}}
+      </ul>
+      {{if .Truncated}}<p class="muted">Показано 500 записей.</p>{{end}}
+      {{else}}<p class="muted">В папке пока нет доступных файлов.</p>{{end}}
+    </div>
+  </section>
+</main>
+</div>
+</div>
+</body>
+</html>

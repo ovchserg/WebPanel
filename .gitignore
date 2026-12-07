@@ -1,0 +1,14 @@
+# Локальные материалы, отчёты браузера и кэш
+/.work/
+/.playwright-mcp/
+/.impeccable/hook.cache.json
+/debug.log
+
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+
+# Результаты сборки Go
+/webpanel
+/webpanel.exe

@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Webpanel</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/panel.css">
+  {{if .SelectedSite}}<script src="/database.js" defer></script>{{end}}
+  {{if eq .SiteSection "web-config"}}<script src="/site-config.js" defer></script>{{end}}
+  {{if .ServerStatsPage}}<script src="/server-stats.js" defer></script>{{end}}
+</head>
+<body{{if not .LoggedIn}} class="login-body"{{end}}>
+<a class="skip" href="#content">К содержимому</a>
+{{if not .LoggedIn}}
+<main class="login" id="content">
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Webpanel</a>
+  <section class="surface">
+    <h1>Вход в панель</h1>
+    <p class="mono muted">{{.Domain}}</p>
+    {{if .Error}}<p class="message error" role="alert">{{.Error}}</p>{{end}}
+    <form action="/login" method="post" class="stack">
+      <label>Пароль администратора<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Войти</button>
+    </form>
+  </section>
+</main>
+{{else}}
+<div class="workspace">
+<aside class="workspace-nav">
+  {{template "panel-brand" .}}
+  <nav aria-label="Разделы панели">
+    <a href="/#monitor"{{if .ServerStatsPage}} class="nav-parent"{{else if and (not .DatabasePage) (not .SelectedSite)}} aria-current="page"{{end}}><svg class="nav-icon" aria-hidden="true"><use href="#icon-monitor"></use></svg>Сервер и службы</a>
+    <a href="/#sites"{{if .SelectedSite}} class="nav-parent"{{end}}><svg class="nav-icon" aria-hidden="true"><use href="#icon-sites"></use></svg>Сайты</a>
+    <a href="/databases"{{if .DatabasePage}} aria-current="page"{{end}}><svg class="nav-icon" aria-hidden="true"><use href="#icon-databases"></use></svg>Базы данных</a>
+    {{template "panel-tools" .PHPMyAdmin}}
+  </nav>
+  <div class="panel-session"><span class="mono panel-address">{{.Domain}}</span>{{template "panel-logout" .Token}}</div>
+</aside>
+<div class="workspace-body">
+<main class="shell" id="content">
+  <div aria-live="polite">
+    {{if .Busy}}<p class="message">{{.Busy}}.{{if ne .SiteSection "web-config"}} Страница обновится автоматически.{{end}}</p>{{end}}
+    {{if .Notice}}<p class="message success">{{.Notice}}</p>{{end}}
+  </div>
+  {{if .Error}}<p class="message error" role="alert">{{.Error}}</p>{{end}}
+  {{if .ServerStatsPage}}
+  {{template "server-stats.html" .}}
+  {{else if .DatabasePage}}
+  {{template "databases.html" .}}
+  {{else if not .SelectedSite}}
+  <section class="server-overview" aria-labelledby="monitor">
+    <div class="page-head">
+      <h1 id="monitor">Состояние сервера</h1>
+      <div class="actions"><a class="button" href="/">Обновить</a><a class="button primary" href="/server-stats">Подробная статистика</a></div>
+    </div>
+    <dl class="metrics">
+      {{range .Metrics}}
+      <div><dt>{{.Name}}</dt><dd{{if eq .Value "Недоступно"}} class="unavailable"{{end}}>{{.Value}}</dd></div>
+      {{else}}
+      <div><dt>Процессор</dt><dd class="unavailable">Недоступно</dd></div>
+      <div><dt>Память</dt><dd class="unavailable">Недоступно</dd></div>
+      <div><dt>Диск с сайтами</dt><dd class="unavailable">Недоступно</dd></div>
+      {{end}}
+      <div><dt>Сертификат панели</dt><dd{{if not .PanelExpiry}} class="unavailable"{{end}}>{{if .PanelExpiry}}{{.PanelExpiry}}{{else}}Недоступно{{end}}</dd></div>
+    </dl>
+  </section>
+  <section class="inventory" aria-labelledby="sites">
+    <div class="page-head">
+      <div><h2 id="sites">Сайты</h2><p class="muted">Всего {{len .Sites}}</p></div>
+      <div class="actions">
+        {{if .ArchivedSites}}<a class="button" href="#archived-sites">Архив</a>{{end}}
+        <a class="button primary" href="#new-site">Создать сайт</a>
+      </div>
+    </div>
+    <div class="inventory-panel">
+      <form class="search" action="/" method="get" role="search" aria-label="Поиск сайтов">
+        <label><span>Поиск по домену</span><input type="search" name="q" value="{{.SiteQuery}}" placeholder="example.org" maxlength="253"></label>
+        <button type="submit">Найти</button>
+        {{if .SiteQuery}}<a href="/#sites">Сбросить поиск</a>{{end}}
+      </form>
+      {{if .VisibleSites}}
+      <table class="sites-table">
+        <thead><tr><th scope="col">Домен</th><th scope="col">Состояние</th><th scope="col">Дополнительные домены</th><th scope="col">PHP</th><th scope="col">Действия</th></tr></thead>
+        <tbody>
+          {{range .VisibleSites}}
+            <tr id="{{.ID}}">
+            <th scope="row"><a class="domain-link" href="/?site={{.ID}}">{{.Domain}}</a></th>
+            <td data-label="Состояние">
+              <span class="site-status{{if .Enabled}} running{{end}}">{{if .Enabled}}Включён{{else}}Отключён{{end}}</span>
+              {{if and .Enabled (index $.HTTPSNames .Domain)}}<span class="tls-label">HTTPS</span>{{end}}
+            </td>
+            <td data-label="Доп. домены" class="aliases">{{if .Aliases}}{{join .Aliases ", "}}{{else}}<span class="muted">—</span>{{end}}</td>
+            <td data-label="PHP"><span class="php-version">{{.PHP}}</span></td>
+            <td data-label="Действия"><div class="row-links"><a href="/?site={{.ID}}" aria-label="Настройки {{.Domain}}">Настройки</a><a href="/files?site={{.ID}}" aria-label="Файлы {{.Domain}}">Файлы</a></div></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{else if .SiteQuery}}<p class="empty">По этому запросу сайты не найдены.</p>
+      {{else}}<p class="empty">Добавьте первый сайт, чтобы настроить домен и PHP.</p>{{end}}
+    </div>
+  </section>
+  {{if .Services}}
+  <section aria-label="Управление службами">
+    <details class="task" open>
+      <summary>Управление службами</summary>
+      <ul class="service-list">
+        {{range .Services}}
+        <li>
+          <div><strong>{{.Name}}</strong><p class="muted">{{.Status}}</p></div>
+          {{if .Action}}
+          <form action="/action" method="post" class="actions">
+            <input type="hidden" name="csrf" value="{{$.Token}}">
+            <input type="hidden" name="service-unit" value="{{.Unit}}">
+            <input type="hidden" name="service-operation" value="{{.Action}}">
+            {{if eq .Action "restart"}}
+            <label class="check"><input type="checkbox" name="service-confirmed" required>Подтверждаю прерывание подключений</label>
+            {{end}}
+            <button name="op" value="service"{{if $.Busy}} disabled{{end}}>{{if eq .Action "reload"}}Перечитать настройки{{else if eq .Action "restart"}}Перезапустить MySQL{{else}}Запустить{{end}}</button>
+          </form>
+          {{end}}
+        </li>
+        {{end}}
+      </ul>
+    </details>
+  </section>
+  {{end}}
+  <section class="surface sftp-accounts" aria-labelledby="sftp-users">
+    <h2 id="sftp-users">Пользователи SFTP</h2>
+    {{range .SFTPAccounts}}
+    <details id="sftp-user-{{.Login}}" class="task" open>
+      <summary><code>{{.Login}}</code></summary>
+      <p>Начальный каталог <code>{{.Start}}</code></p>
+      {{if .Error}}<p role="alert">{{.Error}}</p>{{else}}
+      <form action="/action" method="post" class="stack">
+        <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="owner" value="{{.Login}}">
+        <label>Публичный SSH-ключ<textarea name="key" spellcheck="false" maxlength="8192" rows="2" placeholder="ssh-ed25519 …">{{.Key}}</textarea></label>
+        <small>Сохраните пустое поле, чтобы отключить новые подключения пользователя.</small>
+        <button name="op" value="key"{{if $.Busy}} disabled{{end}}>Сохранить доступ</button>
+      </form>
+      {{end}}
+    </details>
+    {{else}}<p class="muted">Пользователь появится здесь после создания первого сайта.</p>{{end}}
+  </section>
+  {{if .ArchivedSites}}
+  <section class="surface" aria-labelledby="archived-sites">
+    <h2 id="archived-sites">Архив сайтов</h2>
+    <ul class="service-list">
+      {{range .ArchivedSites}}
+      <li><div><strong>{{.Domain}}</strong><p class="muted">Удалён <time datetime="{{.DeletedAt}}">{{.DeletedAt}}</time></p></div>
+        <form action="/action" method="post" class="actions">
+          <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+          <button name="op" value="restore-site"{{if $.Busy}} disabled{{end}}>Восстановить из архива</button>
+        </form>
+      </li>
+      {{end}}
+    </ul>
+  </section>
+  {{end}}
+  {{else}}
+    {{range .Sites}}{{if eq $.SelectedSite .ID}}
+    {{$site := .}}
+    <article class="site" id="{{.ID}}">
+      <nav class="breadcrumb" aria-label="Путь"><a href="/#sites">Сайты</a><span aria-current="page">{{.Domain}}</span></nav>
+      <div class="site-banner">
+      <div class="site-head">
+        <div><h1>{{.Domain}}</h1><span class="site-status{{if .Enabled}} running{{end}}">{{if .Enabled}}Включён{{else}}Отключён{{end}}</span></div>
+        <div class="actions">
+          <a class="button" href="/files?site={{.ID}}">Файлы сайта</a>
+          <a class="button" href="/?site={{.ID}}&amp;section=https#https-{{.ID}}">Настроить HTTPS</a>
+        </div>
+      </div>
+      <dl class="site-facts">
+        <div><dt>Веб-сервер</dt><dd>{{.EngineLabel}} · PHP-FPM {{.PHP}}</dd></div>
+        <div><dt>Каталог сайта в SFTP</dt><dd><code>{{.SFTPPath}}{{if .Root}}/{{.Root}}{{end}}</code></dd></div>
+        <div><dt>Пользователь SFTP</dt><dd><a href="/#sftp-user-{{.Owner}}"><code>{{.Owner}}</code></a></dd></div>
+        <div><dt>Сертификат HTTPS</dt><dd>{{index $.Certificates .ID}}</dd></div>
+      </dl>
+      </div>
+      <section class="site-controls" aria-labelledby="site-controls">
+      <h2 id="site-controls">Управление сайтом</h2>
+      <nav class="site-links" aria-label="Настройки сайта">
+        <a href="/?site={{.ID}}&amp;section=settings#settings-{{.ID}}"{{if or (not $.SiteSection) (eq $.SiteSection "settings")}} aria-current="true"{{end}}>Домен и PHP</a>
+        <a href="/?site={{.ID}}&amp;section=web-config#web-config-{{.ID}}"{{if eq $.SiteSection "web-config"}} aria-current="true"{{end}}>Конфигурация</a>
+        <a href="/?site={{.ID}}&amp;section=https#https-{{.ID}}"{{if eq $.SiteSection "https"}} aria-current="true"{{end}}>HTTPS</a>
+        <a href="/?subdomains={{.ID}}#subdomains-{{.ID}}"{{if eq $.SiteSection "subdomains"}} aria-current="true"{{end}}>Поддомены</a>
+        <a href="/#sftp-user-{{.Owner}}">SFTP</a>
+        <a href="/?site={{.ID}}&amp;section=database#database-{{.ID}}"{{if eq $.SiteSection "database"}} aria-current="true"{{end}}>База и копии</a>
+        <a href="/?site={{.ID}}&amp;section=cron#cron-{{.ID}}"{{if eq $.SiteSection "cron"}} aria-current="true"{{end}}>Cron</a>
+        <a href="/?site={{.ID}}&amp;section=git#git-{{.ID}}"{{if eq $.SiteSection "git"}} aria-current="true"{{end}}>Git</a>
+        <a href="/?logs={{.ID}}#logs-{{.ID}}"{{if eq $.SiteSection "logs"}} aria-current="true"{{end}}>Журналы</a>
+      </nav>
+      <div class="sections">
+        {{if eq $.SiteSection "web-config"}}
+        <details id="web-config-{{.ID}}" open>
+          <summary>Конфигурация</summary>
+          {{with $.WebConfig.Message}}<p class="message error" role="alert">{{.}}</p>{{end}}
+          {{$siteID := .ID}}
+          {{range $index, $_ := $.WebConfig.Servers}}
+          <details name="web-config-server"{{if eq $index 0}} open{{end}}>
+            <summary>{{.Label}}{{if and (eq .Server "nginx") (gt (len $.WebConfig.Servers) 1)}} · передаёт запросы в Apache{{end}}</summary>
+            {{with .Message}}<p class="message" role="status">{{.}}</p>{{end}}
+            {{if .Path}}<details>
+              <summary>Полный конфиг сайта</summary>
+              <p><code>{{.Path}}</code></p>
+              <pre class="log config-code" data-web-config-content tabindex="0">{{.Content}}</pre>
+            </details>{{end}}
+            {{if .LegacyPath}}<details>
+              <summary>Подключаемый файл Apache</summary>
+              <p><code>{{.LegacyPath}}</code></p>
+              <pre class="log config-code" tabindex="0">{{.LegacyContent}}</pre>
+            </details>{{end}}
+            {{with .LegacyMessage}}<p class="message" role="status">{{.}}</p>{{end}}
+            {{if .Revision}}
+            <noscript><p>Для предпросмотра и применения правил включите JavaScript.</p></noscript>
+            <form action="/action" method="post" class="stack" data-web-config-form>
+              <input type="hidden" name="csrf" value="{{$.Token}}">
+              <input type="hidden" name="site" value="{{$siteID}}">
+              <input type="hidden" name="web-server" value="{{.Server}}">
+              <input type="hidden" name="revision" value="{{.Revision}}">
+              <label>Перенаправления
+                <textarea name="redirects" rows="3" maxlength="4000" spellcheck="false" aria-describedby="web-redirects-{{.Server}}" placeholder="301 /old /new">{{.Redirects}}</textarea>
+              </label>
+              <small id="web-redirects-{{.Server}}">Одно правило на строку. Укажите 301 или 302, точный путь и адрес назначения.</small>
+              <label>Заголовки ответа для сайта
+                <textarea name="headers" rows="3" maxlength="4000" spellcheck="false" aria-describedby="web-headers-{{.Server}}" placeholder="Cache-Control: no-cache">{{.Headers}}</textarea>
+              </label>
+              <small id="web-headers-{{.Server}}">Один заголовок на строку в формате «Имя: значение». Разрешены {{$.WebHeaderNames}}.</small>
+              <div class="actions">
+                <button type="submit" class="primary" data-web-config-submit disabled>Проверить и применить</button>
+                <button type="button" data-web-config-preview disabled>Предпросмотр директив</button>
+              </div>
+              <p class="message" role="status" data-web-config-status hidden></p>
+              <p class="message error" role="alert" data-web-config-error hidden></p>
+              <div data-web-config-preview-box hidden>
+                <pre class="log config-code" data-web-config-directives tabindex="0">{{.Directives}}</pre>
+              </div>
+            </form>
+            {{end}}
+          </details>
+          {{end}}
+        </details>
+        {{end}}
+        <details id="https-{{.ID}}"{{if eq $.SiteSection "https"}} open{{end}}><summary>HTTPS</summary>
+          {{$https := .HTTPSSettings}}
+          <div class="https-settings">
+            <form action="/action" method="post" class="stack">
+              <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+              <label>Сертификат
+                <select name="https-certificate" required>
+                  <option value="off"{{if not $https.Enabled}} selected{{end}}>Не использовать HTTPS</option>
+                  <option value="letsencrypt"{{if and $https.Enabled (not $https.SelfSigned)}} selected{{end}}>Let’s Encrypt</option>
+                  {{if .SelfSigned}}<option value="self-signed"{{if $https.SelfSigned}} selected{{end}}>Самоподписанный</option>{{end}}
+                </select>
+              </label>
+              <div class="https-options">
+                <label class="check"><input type="checkbox" name="https-redirect"{{if $https.Redirect}} checked{{end}}>Перенаправлять HTTP на HTTPS</label>
+                <label class="check"><input type="checkbox" name="hsts"{{if $https.HSTS}} checked{{end}}{{if not $.HTTPSHeaders}} disabled{{end}}>Включить HSTS</label>
+                {{if $.HTTPSHeaders}}<small>Браузер запомнит требование HTTPS на 24 часа.</small>{{else}}<small>Для HSTS нужен модуль Apache <code>headers</code>.</small>{{end}}
+                <label class="check"><input type="checkbox" name="http2"{{if $https.HTTP2}} checked{{end}}{{if not $.HTTP2Available}} disabled{{end}}>Включить HTTP/2</label>
+                {{if not $.HTTP2Available}}<small>{{if $.NginxAvailable}}Индивидуальная настройка HTTP/2 требует Nginx 1.25.1 или новее с модулем HTTP/2.{{else}}Для HTTP/2 нужен модуль Apache <code>http2</code>.{{end}}</small>{{end}}
+                <label class="check"><input type="checkbox" disabled>Включить HTTP/3</label>
+                <small>HTTP/3 недоступен в текущей конфигурации сервера.</small>
+              </div>
+              <div class="actions">
+                <button class="primary" name="op" value="https-save"{{if $.Busy}} disabled{{end}}>Сохранить</button>
+                <a class="button" href="/?site={{.ID}}">Отменить</a>
+              </div>
+            </form>
+            <form action="/action" method="post" class="stack task">
+              <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+              <label>Тип сертификата Let’s Encrypt
+                <select name="certificate-mode"{{if or $.Busy (not .Enabled)}} disabled{{end}}>
+                  <option value="ordinary">Обычный</option>
+                  <option value="wildcard"{{if index $.WildcardCertificates .ID}} selected{{end}}>Wildcard (*.{{.Domain}})</option>
+                </select>
+              </label>
+              <small>Для обычного сертификата домены должны указывать на этот VPS. Для wildcard нужен настроенный DNS-плагин Certbot.</small>
+              <button name="op" value="cert"{{if or $.Busy (not .Enabled)}} disabled{{end}}>Выпустить или обновить Let’s Encrypt</button>
+            </form>
+            <form action="/action" method="post" class="stack task">
+              <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+              <small>Сертификат на год для основного и дополнительных доменов. Для подключения без предупреждения добавьте сертификат в хранилище доверия клиента.</small>
+              <button name="op" value="cert-self-signed"{{if $.Busy}} disabled{{end}}>{{if .SelfSigned}}Обновить{{else}}Создать{{end}} самоподписанный сертификат</button>
+            </form>
+          </div>
+        </details>
+        <details{{if eq $.LogsSite .ID}} open{{end}} id="logs-{{.ID}}"><summary>Журналы {{.EngineLabel}}</summary>
+          {{if eq $.LogsSite .ID}}
+          <p><a href="/?logs={{.ID}}#logs-{{.ID}}">Обновить журналы</a></p>
+          {{with $.Logs}}
+          {{if .Message}}<p class="message error" role="alert">{{.Message}}</p>{{else}}
+          <p class="muted">До 100 последних строк из 64 КиБ каждого журнала.</p>
+          <h3 id="access-{{$site.ID}}">Запросы</h3>
+          {{if .Access.Message}}<p class="muted">{{.Access.Message}}</p>{{else}}<pre class="log" tabindex="0" aria-labelledby="access-{{$site.ID}}">{{.Access.Text}}</pre>{{end}}
+          <h3 id="errors-{{$site.ID}}">Ошибки</h3>
+          {{if .Errors.Message}}<p class="muted">{{.Errors.Message}}</p>{{else}}<pre class="log" tabindex="0" aria-labelledby="errors-{{$site.ID}}">{{.Errors.Text}}</pre>{{end}}
+          {{end}}
+          {{end}}
+          {{else}}
+          <p><a href="/?logs={{.ID}}#logs-{{.ID}}">Показать журналы</a></p>
+          {{end}}
+        </details>
+        <details id="settings-{{.ID}}"{{if or (not $.SiteSection) (eq $.SiteSection "settings")}} open{{end}}><summary>Домен и PHP</summary>
+          <form action="/action" method="post" class="stack fields">
+            <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+            <p>Основной домен <code>{{.Domain}}</code></p>
+            <label>Версия PHP<select name="php"><option{{if eq .PHP "8.5"}} selected{{end}}>8.5</option><option{{if eq .PHP "7.4"}} selected{{end}}>7.4</option></select></label>
+            {{if $.NginxAvailable}}<label>Веб-сервер<select name="web-server"><option value="apache"{{if eq .Engine "apache"}} selected{{end}}>Apache</option><option value="nginx"{{if eq .Engine "nginx"}} selected{{end}}>Nginx</option></select></label>{{end}}
+            <label>Каталог внутри www<input name="root" value="{{.Root}}" placeholder="public" maxlength="160"></label>
+            <label>Дополнительные домены<input name="aliases" value="{{join .Aliases ", "}}" placeholder="Через запятую"></label>
+            <label class="check"><input type="checkbox" name="enabled"{{if .Enabled}} checked{{end}}>Сайт включён</label>
+            <label class="check"><input type="checkbox" name="front"{{if .Front}} checked{{end}}>Направлять отсутствующие пути в index.php</label>
+            <button name="op" value="edit"{{if $.Busy}} disabled{{end}}>Сохранить настройки</button>
+          </form>
+        </details>
+        <details id="subdomains-{{.ID}}"{{if eq $.SubdomainsSite .ID}} open{{end}}><summary>Поддомены</summary>
+          <ul class="subdomain-list">
+            {{range .Aliases}}
+            {{if isSubdomain . $site.Domain}}
+            <li>
+              <div><code>{{.}}</code><p class="muted">{{if not $site.Enabled}}Сайт отключён{{else if index $.HTTPSNames .}}HTTPS работает{{else}}Ожидает настройки HTTPS{{end}}</p></div>
+              <form action="/action" method="post">
+                <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{$site.ID}}"><input type="hidden" name="domain" value="{{.}}">
+                <label>Каталог<input name="subdomain-root" value="{{index $site.SubdomainRoots .}}" placeholder="Как у основного домена" maxlength="160" spellcheck="false"></label>
+                <button name="op" value="subdomain-edit"{{if $.Busy}} disabled{{end}}>Сохранить каталог</button>
+                <button name="op" value="subdomain-unlink"{{if $.Busy}} disabled{{end}}>Отвязать</button>
+              </form>
+            </li>
+            {{end}}
+            {{end}}
+            {{range $.Sites}}
+            {{if isSubdomain .Domain $site.Domain}}
+            <li><a href="/?site={{.ID}}">{{.Domain}}</a><small>Отдельный сайт</small></li>
+            {{end}}
+            {{end}}
+          </ul>
+          <form action="/action" method="post" class="stack">
+            <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+            <label>Имя или полный адрес поддомена<input name="domain" placeholder="shop" required maxlength="253"></label>
+            <label>Каталог привязанного поддомена<input name="subdomain-root" placeholder="Как у основного домена" maxlength="160" spellcheck="false"></label>
+            <small>Укажите существующий каталог относительно {{if .User}}<code>{{.Domain}}/</code>{{else}}<code>www/</code>{{end}}, например {{if .User}}<code>shop</code> или <code>www/api/public</code>{{else}}<code>shop</code> или <code>api/public</code>{{end}}.</small>
+            <div class="fields">
+              <label>Владелец отдельного сайта<select name="owner">
+                <option value="">Создать пользователя</option>
+                {{range $.SFTPAccounts}}<option value="{{.Login}}"{{if eq .Login $site.Owner}} selected{{end}}>{{.Login}}</option>{{end}}
+              </select></label>
+              <label>Логин нового пользователя<input name="new-owner" maxlength="32" autocomplete="off" spellcheck="false"></label>
+              {{if $.NginxAvailable}}<label>Веб-сервер отдельного сайта<select name="web-server"><option value="">Как у родительского сайта</option><option value="apache">Apache</option><option value="nginx">Nginx</option></select></label>{{end}}
+            </div>
+            <small>Настройте DNS поддомена у провайдера, затем нажмите «Настроить HTTPS» в карточке нужного сайта.</small>
+            <div class="actions">
+              <button name="op" value="subdomain-link"{{if $.Busy}} disabled{{end}}>Привязать к сайту</button>
+              <button name="op" value="subdomain-create"{{if $.Busy}} disabled{{end}}>Создать отдельный сайт</button>
+            </div>
+          </form>
+        </details>
+        <details id="git-{{.ID}}"{{if eq $.SiteSection "git"}} open{{end}}><summary>Деплой из Git</summary>
+          <p>Файлы публикуются в <code>www/git</code>. Чтобы отдавать их по основному адресу сайта, укажите <code>git</code> или <code>git/public</code> в разделе «Домен и PHP».</p>
+          {{if .GitCommit}}<p>Последний коммит <code>{{.GitCommit}}</code></p>{{end}}
+          <form action="/action" method="post" class="stack">
+            <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+            <div class="fields">
+              <label>Публичный HTTPS-адрес репозитория<input name="git-repository" type="url" value="{{.GitRepository}}" maxlength="2048" required></label>
+              <label>Ветка или тег<input name="git-ref" value="{{.GitRef}}" maxlength="160" placeholder="Ветка репозитория по умолчанию"></label>
+            </div>
+            <button name="op" value="git-deploy"{{if $.Busy}} disabled{{end}}>Развернуть в www/git</button>
+          </form>
+        </details>
+        <details id="cron-{{.ID}}"{{if eq $.SiteSection "cron"}} open{{end}}><summary>Задания cron <span class="muted">{{len .Cron}}</span></summary>
+          <p>Задания запускаются в <code>www</code>. Переменная <code>$WEBPANEL_PHP</code> указывает на выбранную версию PHP.</p>
+          {{range $i,$job := .Cron}}
+          <form action="/action" method="post" class="stack task">
+            <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{$site.ID}}"><input type="hidden" name="index" value="{{$i}}">
+            <div class="fields"><label>Расписание<input name="schedule" value="{{$job.Schedule}}" required></label><label>Команда<input name="command" value="{{$job.Command}}" required maxlength="4096"></label></div>
+            <label class="check"><input name="enabled" type="checkbox"{{if not $job.Disabled}} checked{{end}}>Задание включено</label>
+            <div class="actions"><button name="op" value="cron-save"{{if $.Busy}} disabled{{end}}>Сохранить</button><button class="plain" name="op" value="cron-delete" formnovalidate{{if $.Busy}} disabled{{end}}>Удалить</button></div>
+          </form>
+          {{end}}
+          <form action="/action" method="post" class="stack task">
+            <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}"><input type="hidden" name="index" value="-1"><input type="hidden" name="enabled" value="on">
+            <div class="fields"><label>Расписание<input name="schedule" placeholder="0 3 * * *" required></label><label>Команда<input name="command" required maxlength="4096"></label></div>
+            <button name="op" value="cron-save"{{if $.Busy}} disabled{{end}}>Добавить задание</button>
+          </form>
+        </details>
+        <details id="database-{{.ID}}"{{if eq $.SiteSection "database"}} open{{end}}><summary>База данных и резервные копии</summary>
+          <form action="/action" method="post" class="stack" data-database-form data-busy="{{$.Busy}}">
+            <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+            {{if .Database}}
+              <p>База <code>{{.DatabaseName}}</code> · пользователь <code>{{.DatabaseUser}}</code> · сервер <code>localhost</code>{{if $.PHPMyAdmin}} · <a href="/phpmyadmin/index.php?route=/database/structure&amp;db={{.DatabaseName}}" target="_blank" rel="noopener">Открыть в phpMyAdmin</a>{{end}}</p>
+              <small>Смена пароля затронет все базы пользователя <code>{{.DatabaseUser}}</code>.</small>
+            {{else}}
+              <div class="fields">
+                <label>Имя базы<input name="db-name" placeholder="site_db" maxlength="64" pattern="[a-z0-9_]{1,64}" required></label>
+                <label>Пользователь MySQL<select name="db-user">
+                  <option value="">Создать пользователя</option>
+                  {{range $.DatabaseUsers}}<option value="{{.}}">{{.}}</option>{{end}}
+                </select></label>
+                <label>Логин нового пользователя<input name="new-db-user" placeholder="site_user" maxlength="32" pattern="[a-z0-9_]{1,32}" autocomplete="off" spellcheck="false"></label>
+              </div>
+              <small>Используйте строчные латинские буквы, цифры и подчёркивания. Пароль нужен при создании пользователя.</small>
+            {{end}}
+            <label>{{if .Database}}Новый пароль MySQL{{else}}Пароль MySQL{{end}}<input name="db-password" type="password" autocomplete="new-password" spellcheck="false" maxlength="255"{{if .Database}} required{{end}}></label>
+            <div class="actions">
+              <button type="button" data-generate-password disabled>Сгенерировать пароль</button>
+              <button class="primary" name="op" value="{{if .Database}}database-password{{else}}database{{end}}"{{if $.Busy}} disabled{{end}}>{{if .Database}}Сменить пароль MySQL{{else}}Создать базу MySQL{{end}}</button>
+            </div>
+          </form>
+          {{if .Database}}
+          <div class="task">
+            <p>Последняя попытка: {{if .LastBackup}}<time datetime="{{.LastBackup}}">{{.LastBackup}}</time>{{else}}Копирование ещё не запускалось{{end}}.</p>
+            {{if .BackupError}}<p class="message error">{{.BackupError}}</p>{{end}}
+            {{if .LastRestore}}<p>Последняя восстановленная база <code>{{.LastRestore}}</code></p>{{end}}
+            <form action="/action" method="post" class="stack">
+              <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+              <div class="fields"><label>Ежедневное копирование<input type="time" name="backup-time" value="{{.BackupTime}}"></label><label>Хранить копий<input type="number" name="keep" min="1" max="365" value="{{.Keep}}" required></label></div>
+              <small>Время сервера. Очистите поле, чтобы отключить расписание.</small>
+              <div class="actions"><button name="op" value="backup-settings"{{if $.Busy}} disabled{{end}}>Сохранить расписание</button><button name="op" value="backup" formnovalidate{{if $.Busy}} disabled{{end}}>Создать копию сейчас</button></div>
+            </form>
+          </div>
+          {{if .Backups}}
+          <form action="/action" method="post" class="stack task">
+            <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+            <label>Архив Google Диска<select name="archive" required>{{range .Backups}}<option>{{.}}</option>{{end}}</select></label>
+            <button name="op" value="restore"{{if $.Busy}} disabled{{end}}>Восстановить в новую базу</button>
+          </form>
+          {{end}}
+          {{end}}
+        </details>
+      </div>
+      <details class="task delete-site" id="delete-{{.ID}}"{{if eq $.SiteSection "delete"}} open{{end}}>
+        <summary>Удалить сайт</summary>
+        <form action="/action" method="post" class="stack">
+          <input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="site" value="{{.ID}}">
+          <p>Webpanel перенесёт сайт в архив и отключит веб-доступ и задания cron сайта. Файлы останутся доступны владельцу по SFTP. Базы данных и резервные копии сохранятся.</p>
+          <label>Введите <code>{{.Domain}}</code> для подтверждения<input name="delete-confirmation" type="text" maxlength="253" autocomplete="off" spellcheck="false" required></label>
+          <button class="danger" name="op" value="delete-site"{{if $.Busy}} disabled{{end}}>Удалить сайт</button>
+        </form>
+      </details>
+      </section>
+    </article>
+    {{end}}{{end}}
+  {{end}}
+  {{if and (not .SelectedSite) (not .DatabasePage) (not .ServerStatsPage)}}
+  <section id="new-site" class="surface create" aria-labelledby="new-title">
+    <h2 id="new-title">Добавить сайт</h2>
+    <form action="/action" method="post" class="stack">
+      <input type="hidden" name="csrf" value="{{.Token}}"><input type="hidden" name="enabled" value="on">
+      <div class="fields">
+        <label>Домен<input name="domain" placeholder="example.com" maxlength="253" required></label>
+        <label>Владелец<select name="owner">
+          <option value="">Создать пользователя</option>
+          {{range .SFTPAccounts}}<option value="{{.Login}}">{{.Login}}</option>{{end}}
+        </select></label>
+        <label>Логин нового пользователя<input name="new-owner" placeholder="wpuser" maxlength="32" autocomplete="off" spellcheck="false"></label>
+        <label>Версия PHP<select name="php"><option>8.5</option><option>7.4</option></select></label>
+        {{if .NginxAvailable}}<label>Веб-сервер<select name="web-server"><option value="apache">Apache</option><option value="nginx">Nginx</option></select></label>{{end}}
+        <label>Каталог внутри www<input name="root" placeholder="public" maxlength="160"></label>
+        <label>Дополнительные домены<input name="aliases" placeholder="Через запятую"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="front">Направлять отсутствующие пути в index.php</label>
+      <small>После создания добавьте DNS-запись с IP этого VPS{{if .Addresses}} (<code>{{.Addresses}}</code>){{end}} и выпустите сертификат.</small>
+      <button class="primary" name="op" value="create"{{if .Busy}} disabled{{end}}>Создать сайт</button>
+    </form>
+  </section>
+  {{end}}
+</main>
+</div>
+</div>
+{{end}}
+</body>
+</html>
+
+{{define "panel-brand"}}
+  <svg width="0" height="0" class="nav-symbols" aria-hidden="true">
+    <symbol id="icon-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M6 11h3l2-3 2 5 2-2h3"/></symbol>
+    <symbol id="icon-sites" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></symbol>
+    <symbol id="icon-databases" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
+    <symbol id="icon-sftp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8" cy="9" r="4"/><path d="m11 12 8 8m-4-4 3-3m-1 5 3-3"/></symbol>
+    <symbol id="icon-files" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6h7l2 3h9v10H3z"/></symbol>
+  </svg>
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Webpanel</a>
+{{end}}
+{{define "panel-tools"}}
+    <a href="/#sftp-users"><svg class="nav-icon" aria-hidden="true"><use href="#icon-sftp"></use></svg>Пользователи SFTP</a>
+    {{if .}}<a href="/phpmyadmin/" target="_blank" rel="noopener"><svg class="nav-icon" aria-hidden="true"><use href="#icon-databases"></use></svg>phpMyAdmin</a>{{end}}
+{{end}}
+{{define "panel-logout"}}
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{.}}">
+      <button type="submit" class="logout">Выйти</button>
+    </form>
+{{end}}

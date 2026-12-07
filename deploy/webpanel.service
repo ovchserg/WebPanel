@@ -1,0 +1,18 @@
+[Unit]
+Description=Webpanel interface
+Requires=webpanel-worker.service
+After=webpanel-worker.service
+
+[Service]
+ExecStart=/usr/local/sbin/webpanel serve
+User=webpanel
+Group=webpanel
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

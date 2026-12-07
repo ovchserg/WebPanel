@@ -1,0 +1,78 @@
+<section class="server-stats" aria-labelledby="stats-title" data-server-stats>
+  <nav class="breadcrumb" aria-label="Путь"><a href="/#monitor">Сервер и службы</a><span aria-current="page">Статистика</span></nav>
+  <div class="page-head stats-header">
+    <div>
+      <h1 id="stats-title">Статистика сервера</h1>
+      <p class="muted" data-stats-time>Ожидание первого замера</p>
+    </div>
+    <fieldset class="stats-period">
+      <legend class="stats-visually-hidden">Период графиков</legend>
+      <label><input type="radio" name="stats-period" value="1h" checked><span>Час</span></label>
+      <label><input type="radio" name="stats-period" value="24h"><span>Сутки</span></label>
+      <label><input type="radio" name="stats-period" value="7d"><span>7 дней</span></label>
+    </fieldset>
+  </div>
+  <p class="message" data-stats-status role="status">Загружаем статистику…</p>
+  <noscript><p class="message">Для просмотра графиков включите JavaScript.</p></noscript>
+  <div class="stats-grid">
+    <section class="surface stats-card" aria-labelledby="stats-cpu-title">
+      <h2 id="stats-cpu-title">Процессор</h2>
+      <p class="stats-value" data-stats-value="cpu">—</p>
+      <p class="muted stats-description">Средняя загрузка всех ядер</p>
+      <figure class="stats-chart" data-chart="cpu">
+        <figcaption class="stats-visually-hidden">График загрузки процессора</figcaption>
+        <div class="stats-plot" data-plot></div>
+      </figure>
+    </section>
+    <section class="surface stats-card" aria-labelledby="stats-ram-title">
+      <h2 id="stats-ram-title">ОЗУ</h2>
+      <p class="stats-value" data-stats-value="memory">—</p>
+      <p class="muted stats-description" data-stats-value="memoryDetails">Доступно и всего</p>
+      <figure class="stats-chart" data-chart="memory">
+        <figcaption class="stats-visually-hidden">График использования оперативной памяти</figcaption>
+        <div class="stats-plot" data-plot></div>
+      </figure>
+    </section>
+    <section class="surface stats-card" aria-labelledby="stats-disk-title">
+      <div class="stats-card-header">
+        <h2 id="stats-disk-title">Диск</h2>
+        <label class="stats-picker" data-stats-disk-picker hidden>
+          <span class="stats-visually-hidden">Файловая система</span>
+          <select data-stats-disk></select>
+        </label>
+      </div>
+      <p class="stats-value" data-stats-value="disk">—</p>
+      <p class="muted stats-description" data-stats-value="diskDetails">Диск с сайтами</p>
+      <figure class="stats-chart" data-chart="diskUsed">
+        <figcaption>Занятое место</figcaption>
+        <div class="stats-plot" data-plot></div>
+      </figure>
+      <figure class="stats-chart" data-chart="diskIO">
+        <figcaption>Чтение и запись</figcaption>
+        <div class="stats-legend">
+          <span>Чтение <strong data-stats-value="diskRead">—</strong></span>
+          <span>Запись <strong data-stats-value="diskWrite">—</strong></span>
+        </div>
+        <div class="stats-plot" data-plot></div>
+      </figure>
+    </section>
+    <section class="surface stats-card" aria-labelledby="stats-network-title">
+      <div class="stats-card-header">
+        <h2 id="stats-network-title">Сеть</h2>
+        <span class="muted" data-stats-interface-name></span>
+        <label class="stats-picker" data-stats-interface-picker hidden>
+          <span class="stats-visually-hidden">Сетевой интерфейс</span>
+          <select data-stats-interface></select>
+        </label>
+      </div>
+      <figure class="stats-chart" data-chart="network">
+        <figcaption class="stats-visually-hidden">График скорости приёма и передачи данных</figcaption>
+        <div class="stats-legend">
+          <span>Приём <strong data-stats-value="rx">—</strong></span>
+          <span>Передача <strong data-stats-value="tx">—</strong></span>
+        </div>
+        <div class="stats-plot" data-plot></div>
+      </figure>
+    </section>
+  </div>
+</section>
