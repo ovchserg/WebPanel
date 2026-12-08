@@ -449,6 +449,10 @@ func (p *panel) action(w http.ResponseWriter, r *http.Request, view page) {
 	if a.Name == "database-dump" {
 		a.DBName = f.Get("db-name")
 	}
+	if a.Name == "database-remote-user" {
+		a.DBName, a.NewDBUser = f.Get("db-name"), f.Get("new-db-user")
+		a.DBPassword = f.Get("db-password")
+	}
 	if a.Name == "git-deploy" {
 		a.GitRepository, a.GitRef = f.Get("git-repository"), f.Get("git-ref")
 	}
@@ -475,7 +479,7 @@ func (p *panel) action(w http.ResponseWriter, r *http.Request, view page) {
 			target := "/"
 			if a.Name == "delete-site" || a.Name == "restore-site" {
 				target = "/#sites"
-			} else if a.Name == "database-dump" {
+			} else if a.Name == "database-dump" || a.Name == "database-remote-user" {
 				target = databaseListURL(f.Get("q"))
 			} else if a.Name == "key" && siteUserPattern.MatchString(a.Owner) {
 				target = "/#sftp-user-" + a.Owner
@@ -488,7 +492,7 @@ func (p *panel) action(w http.ResponseWriter, r *http.Request, view page) {
 			return
 		}
 	}
-	if a.Name == "database-dump" {
+	if a.Name == "database-dump" || a.Name == "database-remote-user" {
 		p.loadDatabases(r.Context(), &view, f.Get("q"))
 	} else {
 		p.load(r.Context(), &view)

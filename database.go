@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -45,9 +46,13 @@ func validateDatabasePassword(password string) error {
 func mysqlAccount(login string) string { return "'" + login + "'@'localhost'" }
 
 func mysqlPassword(statement, password string) error {
+	return mysql(mysqlPasswordSQL(statement, password, ""))
+}
+
+func mysqlPasswordSQL(statement, password, options string) string {
 	password = strings.NewReplacer(`\`, `\\`, `'`, `''`).Replace(password)
 	// Enforce backslash escaping in this connection, regardless of the server default.
-	return mysql("SET SESSION sql_mode = '';\n" + statement + " IDENTIFIED BY '" + password + "';\n")
+	return "SET SESSION sql_mode = '';\n" + statement + " IDENTIFIED BY '" + password + "'" + options + ";\n"
 }
 
 func mysqlClientOptions(login, password string) []byte {
@@ -56,11 +61,56 @@ func mysqlClientOptions(login, password string) []byte {
 }
 
 func databaseGrantTarget(name string, partialRevokes bool) string {
-	// MySQL 8.4 treats underscores in schema-wide grants as wildcards in its default mode.
+	// MySQL 8.4 treats underscores and percent signs in schema-wide grants as wildcards in its default mode.
 	if !partialRevokes {
-		name = strings.ReplaceAll(name, "_", `\_`)
+		name = strings.NewReplacer("_", `\_`, "%", `\%`).Replace(name)
 	}
-	return "`" + name + "`.*"
+	return "`" + strings.ReplaceAll(name, "`", "``") + "`.*"
+}
+
+func createRemoteDatabaseUser(a action, query func(string) ([]byte, error)) (string, error) {
+	if !validDumpDatabase(a.DBName) {
+		return "", fmt.Errorf("укажите пользовательскую базу MySQL")
+	}
+	login := strings.TrimSpace(a.NewDBUser)
+	if !databaseUserPattern.MatchString(login) {
+		return "", fmt.Errorf("логин MySQL должен содержать от 1 до 32 строчных латинских букв, цифр или подчёркиваний")
+	}
+	if err := validateDatabasePassword(a.DBPassword); err != nil {
+		return "", err
+	}
+	account := "'" + login + "'@'%'"
+	label := login + "@%"
+
+	result, err := query("SELECT @@GLOBAL.partial_revokes, EXISTS(SELECT 1 FROM mysql.user WHERE BINARY User = '" + login +
+		"') FROM information_schema.SCHEMATA WHERE BINARY SCHEMA_NAME = 0x" +
+		hex.EncodeToString([]byte(a.DBName)) + ";")
+	if err != nil {
+		return "", fmt.Errorf("не удалось проверить базу и пользователя в MySQL")
+	}
+	status := strings.TrimSpace(string(result))
+	switch status {
+	case "":
+		return "", fmt.Errorf("база MySQL не найдена")
+	case "0\t1", "1\t1":
+		return "", fmt.Errorf("логин MySQL %s уже используется. Укажите другой логин", login)
+	case "0\t0", "1\t0":
+	default:
+		return "", fmt.Errorf("не удалось прочитать состояние MySQL")
+	}
+
+	if _, err := query(mysqlPasswordSQL("CREATE USER "+account, a.DBPassword, " REQUIRE SSL")); err != nil {
+		// MySQL diagnostics can contain SQL text, including the password.
+		return "", fmt.Errorf("MySQL не смог создать пользователя %s. Проверьте, что логин свободен и пароль подходит требованиям сервера", label)
+	}
+	grant := databaseGrantTarget(a.DBName, status == "1\t0")
+	if _, err := query("GRANT ALL ON " + grant + " TO " + account + ";"); err != nil {
+		if _, rollback := query("DROP USER " + account + ";"); rollback != nil {
+			return "", fmt.Errorf("не удалось выдать права и удалить созданного пользователя MySQL %s. Проверьте его в MySQL", label)
+		}
+		return "", fmt.Errorf("не удалось выдать права на базу. Созданный пользователь MySQL %s удалён", label)
+	}
+	return fmt.Sprintf("Удалённый пользователь MySQL %s создан для базы «%s». Подключение с любого IP требует TLS", label, a.DBName), nil
 }
 
 func rememberDatabasePassword(sites []site, login, password string) {

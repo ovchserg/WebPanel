@@ -238,6 +238,9 @@ func (w *worker) apply(a action) (string, error) {
 	if a.Name == "database-dump" {
 		return createDatabaseDump(a.DBName)
 	}
+	if a.Name == "database-remote-user" {
+		return createRemoteDatabaseUser(a, mysqlOutput)
+	}
 	sites, err := w.db.load()
 	if err != nil {
 		return "", err

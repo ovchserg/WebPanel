@@ -118,4 +118,22 @@ func TestDatabaseInventory(t *testing.T) {
 	if out := submit(); out.Code != http.StatusSeeOther || out.Header().Get("Location") != databaseListURL("отчёт") || recorded.Name != "database-dump" || recorded.DBName != name {
 		t.Fatal("dump creation did not reach the worker or return to the catalog")
 	}
+	if out := get(databaseListURL("отчёт"), true, ""); !strings.Contains(out.Body.String(), "Создать удалённого пользователя") ||
+		strings.Contains(out.Body.String(), "db-client-ip") {
+		t.Fatal("catalog did not render the remote user form without a client IP field")
+	}
+	recorded = action{}
+	form.Set("op", "database-remote-user")
+	form.Set("new-db-user", "remote_user")
+	form.Set("db-password", "test-password")
+	form.Del("csrf")
+	if out := submit(); out.Code != http.StatusForbidden || recorded.Name != "" {
+		t.Fatal("remote user creation was accepted without a CSRF token")
+	}
+	form.Set("csrf", p.mac("csrf-"+session))
+	if out := submit(); out.Code != http.StatusSeeOther || out.Header().Get("Location") != databaseListURL("отчёт") ||
+		recorded.Name != "database-remote-user" || recorded.DBName != name || recorded.NewDBUser != "remote_user" ||
+		recorded.DBPassword != "test-password" {
+		t.Fatal("remote user creation did not reach the worker or return to the filtered catalog")
+	}
 }

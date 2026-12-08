@@ -15,7 +15,7 @@
     {{if .Databases}}
     <table class="sites-table">
       <thead>
-        <tr><th scope="col">Имя базы</th><th scope="col">Сайт</th><th scope="col">Пользователь MySQL</th><th scope="col">Кодировка</th><th scope="col">Размер базы</th><th scope="col">SQL-дамп</th></tr>
+        <tr><th scope="col">Имя базы</th><th scope="col">Сайт</th><th scope="col">Пользователь MySQL</th><th scope="col">Кодировка</th><th scope="col">Размер базы</th><th scope="col">SQL-дамп</th><th scope="col">Удалённый доступ</th></tr>
       </thead>
       <tbody>
         {{range .Databases}}
@@ -36,6 +36,20 @@
               </form>
               {{if not .DumpAt.IsZero}}<a href="/database-dump?db={{.Name}}" aria-label="Скачать дамп базы {{.Name}}">Скачать .sql.gz</a>{{end}}
             </div>
+          </td>
+          <td data-label="Удалённый доступ">
+            <details>
+              <summary aria-label="Создать удалённого пользователя для базы {{.Name}}">Создать удалённого пользователя</summary>
+              <form action="/action" method="post" class="stack">
+                <input type="hidden" name="csrf" value="{{$.Token}}">
+                <input type="hidden" name="db-name" value="{{.Name}}">
+                {{if $.DatabaseQuery}}<input type="hidden" name="q" value="{{$.DatabaseQuery}}">{{end}}
+                <label>Логин MySQL<input name="new-db-user" maxlength="32" pattern="[a-z0-9_]{1,32}" autocomplete="off" spellcheck="false" required></label>
+                <label>Пароль<input name="db-password" type="password" maxlength="255" autocomplete="new-password" required></label>
+                <small class="muted">Полный доступ к этой базе с любого IP. Для подключения нужны TLS и сетевой доступ к порту MySQL.</small>
+                <button name="op" value="database-remote-user"{{if $.Busy}} disabled{{end}}>Создать пользователя</button>
+              </form>
+            </details>
           </td>
         </tr>
         {{end}}
